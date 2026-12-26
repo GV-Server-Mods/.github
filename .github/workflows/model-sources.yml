@@ -1,0 +1,36 @@
+# Checks that a mod repo holds the source of every model it ships (model-sources/README.md).
+# Each mod repo calls this from its own .github/workflows/model-sources.yml.
+name: Model sources
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the mod
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: mod
+          fetch-depth: 2 # the merge commit and its base, to see which models a pull request changes
+          persist-credentials: false
+
+      - name: Check out the check
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: GV-Server-Mods/.github
+          ref: main
+          path: org
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Check the model sources
+        run: python org/model-sources/check.py mod
