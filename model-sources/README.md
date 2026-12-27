@@ -6,16 +6,15 @@ Fails a pull request when a mod repo ships a model whose source isn't in the rep
 
 - A model in `Content/Models` has no line in the repo's `Source/model-sources.txt`.
 - The Blender file on that line isn't in git, or has no scene named after the model.
-- A line matches no model any more.
 - A Python script names a `.blend` file that isn't in git, or holds a path under `C:\Users`.
 
-It also warns, without failing, when a pull request changes a model but not its source.
+It also warns, without failing, when a line matches no model any more, and when a pull request changes a model but not its source.
 
 It can't open the models themselves, so it doesn't prove that the Blender file matches the model. Compare them on a PC with Blender before you commit.
 
 ## The list
 
-`Source/model-sources.txt` has one line per model or group of models. Names are relative to `Content/Models`, without `.mwm`; `*` matches anything. LODs and build stages belong to their model, so they need no line. The first line that matches wins.
+`Source/model-sources.txt` has one line per model or group of models. Names are relative to `Content/Models`, without `.mwm`; `*` matches anything, and it is the only wildcard. LODs and build stages belong to their model, so they need no line. The first line that matches wins.
 
 ```text
 GVK_AnubisTurret/* = Source/AnubisTurret/AnubisTurret_production.blend

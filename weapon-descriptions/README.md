@@ -13,11 +13,13 @@ The check reads the CoreParts with the Weapon Studio's parser (GVK_Weapons `stud
 | `[4000m Manual Range]` | the ammo's `MaxTrajectory` |
 | `[900m Range]`, `out to 3,300 m`, `5km range`, `range of 2 km` | either of the two above |
 
-Descriptions come from every `Definition` and `PhysicalItem` in `Content/Data/**/*.sbc` that a weapon mounts. It runs on GVK-Weapons-Pack pull requests, and on Kharak-Arsenal pull requests with GVK_Weapons' parser from `main`.
+A minimum range (`minimum range of 500 m`) is not read.
+
+Descriptions come from every `Definition` and `PhysicalItem` in `Content/Data/**/*.sbc` that a weapon mounts. It runs on GVK-Weapons-Pack pull requests, and on Kharak-Arsenal pull requests with GVK_Weapons' parser from `main`, the pull request's [paired branch](../paired-branch/README.md) merged in.
 
 ## Accepted mismatches
 
-The mod's `tests/description-known.txt` lists a mismatch the owner keeps, one per line: `<SubtypeId>: <quote>`, with the reason after `#`. A line fails once its mismatch is gone.
+The mod's `tests/description-known.txt` lists a mismatch the owner keeps, one per line: `<SubtypeId>: <quote>`, with the reason after `#`. A line warns once its mismatch is gone.
 
 ## Use it
 

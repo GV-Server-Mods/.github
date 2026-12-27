@@ -61,9 +61,28 @@ class CheckTest(unittest.TestCase):
                      check.LIST: "Gun/* = other mod: AWE Weapons\nOld = lost: made in 2021\nCopy = repo: GVK_Weapons\n"})
         self.assertEqual(self.errors(), [])
 
-    def test_bad_and_stale_lines_fail(self) -> None:
+    def test_bad_lines_fail_and_stale_lines_warn(self) -> None:
         self.commit({"a.txt": "a", check.LIST: "Gone = Source/Gone.blend\nTurret = somewhere\nTurret\n"})
-        self.assertEqual([e.split(": ")[0] for e in self.errors()], [f"{check.LIST}:{n}" for n in (2, 3, 1)])
+        report = check.check(self.repo)
+        self.assertEqual([e.split(": ")[0] for e in report.errors], [f"{check.LIST}:{n}" for n in (2, 3)])
+        self.assertEqual(report.warnings, [f"{check.LIST}:1: `Gone` matches no model, remove the line"])
+
+    def test_only_a_star_is_a_wildcard(self) -> None:
+        name = "Nun [GAAL] (Heavy)"
+        self.commit({f"Content/Models/{name}.mwm": "m", "Source/Nun.blend": blend(name),
+                     check.LIST: "Nun [GAAL]* = Source/Nun.blend\n"})
+        self.assertEqual(self.errors(), [])
+
+    def test_names_a_script_builds_pass(self) -> None:
+        script = ('n = "x"\nA = f"{n}_LOD.blend"\nB = f"{n}Turret.blend"\nC = n + "_v2.blend"\n'
+                  'D = "*_old.blend"\nE = "%s-copy.blend" % n\nF = "{}Gun.blend".format(n)\n')
+        self.commit({"Source/build.py": script})
+        self.assertEqual(self.errors(), [])
+
+    def test_script_may_name_a_file_with_spaces_or_another_case(self) -> None:
+        self.commit({"Source/My Gun.blend": blend("x"), "Source/Barrel.blend": blend("x"),
+                     "Source/build.py": 'A = "Source/My Gun.blend"\nB = "barrel.blend"\nC = "Other Gun.blend"\n'})
+        self.assertEqual(self.errors(), ["Source/build.py:3: names Gun.blend, which is not in git"])
 
     def test_script_with_missing_blend_or_local_path_fails(self) -> None:
         script = '"""Reads Doc.blend in C:\\\\Users\\\\me."""\nA = "Frozen.blend"\nB = r"C:\\Users\\me\\x"\nC = "Materials.blend"\n'

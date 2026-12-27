@@ -2,7 +2,7 @@ name: Test the GVK mod checks
 
 on:
   pull_request:
-    paths: ["ammo-coverage/**", "arsenal-public/**", "weapon-descriptions/**", ".github/workflows/test-gvk-checks.yml"]
+    paths: ["ammo-coverage/**", "arsenal-public/**", "paired-branch/**", "weapon-descriptions/**", ".github/workflows/test-gvk-checks.yml"]
 
 permissions:
   contents: read
@@ -22,4 +22,5 @@ jobs:
           node-version: 24
       - run: python -m unittest discover ammo-coverage
       - run: python -m unittest discover arsenal-public
+      - run: python -m unittest discover paired-branch
       - run: node weapon-descriptions/test_check.js
