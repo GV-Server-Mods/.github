@@ -1,0 +1,10 @@
+name: Proof run (temporary)
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  ammo-coverage:
+    uses: ./.github/workflows/ammo-coverage.yml
+    with:
+      org-ref: hub-906-drone-bay-model
