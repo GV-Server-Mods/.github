@@ -4,6 +4,11 @@ name: Model sources
 
 on:
   workflow_call:
+    inputs:
+      org-ref:
+        description: Branch of GV-Server-Mods/.github to take the check from
+        type: string
+        default: main
 
 permissions:
   contents: read
@@ -23,7 +28,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: GV-Server-Mods/.github
-          ref: main
+          ref: ${{ inputs.org-ref }}
           path: org
           persist-credentials: false
 

@@ -35,6 +35,7 @@ jobs:
         with:
           repository: GV-Server-Mods/GVK-Weapons-Pack
           ref: main
+          fetch-depth: 0 # paired-branch/merge.py merges the branch into main
           path: weapons
           sparse-checkout: studio
           persist-credentials: false
@@ -46,6 +47,13 @@ jobs:
           ref: ${{ inputs.org-ref }}
           path: org
           persist-credentials: false
+
+      - name: Add the paired branch
+        if: hashFiles('mod/studio/source_pipeline.js') == ''
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: python3 org/paired-branch/merge.py weapons
 
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

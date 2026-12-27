@@ -4,12 +4,11 @@
 
 Fails when a tracked .mwm has no line in Source/model-sources.txt, when that line's file is missing from git or
 doesn't hold the model, when a script names a .blend that isn't in git, or when a script holds a C:\\Users path.
-Warns when a pull request changes a model but not its source. --draft prints lines for the models with none yet.
-README.md beside this file describes the list. Needs Python 3.14 (Blender files are zstd) and git, nothing else.
+Warns when a line matches no model, and when a pull request changes a model but not its source.
+--draft prints lines for the models with none yet. README.md beside this file describes the list. Needs Python 3.14 (Blender files are zstd) and git, nothing else.
 """
 import argparse
 import ast
-import fnmatch
 import re
 import subprocess
 import sys
@@ -22,9 +21,10 @@ MODELS = "Content/Models/"
 KINDS = ("script", "repo", "other mod", "lost")            # "= <kind>: <details>"; anything else is a .blend path
 ASSET_LIBRARIES = {"Materials.blend", "SEUT.blend"}        # installed with SEUT, never in a repo
 STAGE_RX = re.compile(r"(_BS\d+)?(_LOD\d+)?\.mwm$", re.IGNORECASE)
-SCENE_RX = re.compile(rb"SC([\w .-]{2,250})\0")
+SCENE_RX = re.compile(rb"SC([\w .()\[\]+&',!-]{2,250})\0")
 BLEND_RX = re.compile(r"[\w.-]+\.blend\b")
 USER_PATH_RX = re.compile(r"[A-Za-z]:[\\/]+Users[\\/][^\"'\n]*", re.IGNORECASE)
+PLACEHOLDER_RX = re.compile(r"%[sd]|\{[^{}]*\}")              # what a script fills in later
 ZSTD_MAGIC = b"\x28\xb5\x2f\xfd"
 
 
@@ -48,6 +48,13 @@ class SourceList:
 class Report:
     errors: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+
+
+@dataclass
+class ScriptString:
+    line: int
+    text: str
+    follows_value: bool     # the text after a value in an f-string
 
 
 def git(repo: Path, *args: str) -> str:
@@ -100,11 +107,17 @@ def scene_names(blend: Path) -> set[str]:
     return {name.decode().lower() for name in SCENE_RX.findall(data)}
 
 
+def matches(pattern: str, name: str) -> bool:
+    """`*` is the only wildcard, since model names may hold brackets."""
+    regex = ".*".join(map(re.escape, pattern.split("*")))
+    return re.fullmatch(regex, name, re.IGNORECASE) is not None
+
+
 def find_entry(entries: list[Entry], name: str) -> Entry | None:
-    return next((e for e in entries if fnmatch.fnmatchcase(name.lower(), e.pattern.lower())), None)
+    return next((e for e in entries if matches(e.pattern, name)), None)
 
 
-def check_models(repo: Path, files: list[str], sources: SourceList) -> list[str]:
+def check_models(repo: Path, files: list[str], sources: SourceList) -> Report:
     errors = []
     tracked = set(files)
     scenes: dict[str, set[str]] = {}
@@ -123,30 +136,54 @@ def check_models(repo: Path, files: list[str], sources: SourceList) -> list[str]
                 scenes[entry.detail] = scene_names(repo / entry.detail)
             if name.rsplit("/", 1)[-1].lower() not in scenes[entry.detail]:
                 errors.append(f"{MODELS}{name}.mwm: {entry.detail} has no scene of that name")
-    errors += [f"{LIST}:{e.line}: `{e.pattern}` matches no model, remove the line" for e in sources.models if not e.used]
-    return errors
+    stale = [f"{LIST}:{e.line}: `{e.pattern}` matches no model, remove the line" for e in sources.models if not e.used]
+    return Report(errors, stale)
 
 
-def script_strings(tree: ast.Module) -> list[tuple[int, str]]:
-    """Every string in the code but docstrings, with its line."""
+def script_strings(tree: ast.Module) -> list[ScriptString]:
+    """Every string in the code but docstrings."""
     docstrings = {id(node.value) for node in ast.walk(tree) if isinstance(node, ast.Expr)}
-    return [(node.lineno, node.value) for node in ast.walk(tree)
+    f_strings = [node for node in ast.walk(tree) if isinstance(node, ast.JoinedStr)]
+    after_values = {id(part) for node in f_strings for part in node.values[1:]}
+    return [ScriptString(node.lineno, node.value, id(node) in after_values) for node in ast.walk(tree)
             if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docstrings]
+
+
+def is_part_of_a_name(name: str, before: str, follows_value: bool) -> bool:
+    """A piece of a name the script builds, such as the "_LOD.blend" it adds to a variable."""
+    if name.startswith((".", "_", "-")) or before.endswith(("*", "?")):
+        return True
+    return follows_value and not before
+
+
+def missing_blends(string: ScriptString, known: set[str]) -> list[str]:
+    """The .blend names in a string that git doesn't have; `known` is casefolded."""
+    text = PLACEHOLDER_RX.sub("*", string.text)
+    missing = []
+    for match in BLEND_RX.finditer(text):
+        name = match.group()
+        up_to_name = text[:match.end()].casefold()
+        in_git = name.casefold() in known or any(" " in k and up_to_name.endswith(k) for k in known)
+        if not in_git and not is_part_of_a_name(name, text[:match.start()], string.follows_value):
+            missing.append(name)
+    return missing
 
 
 def check_scripts(repo: Path, files: list[str], sources: SourceList) -> list[str]:
     errors = []
-    known = {f.rsplit("/", 1)[-1] for f in files} | ASSET_LIBRARIES | set(sources.script_files)
+    names = {f.rsplit("/", 1)[-1] for f in files} | ASSET_LIBRARIES | set(sources.script_files)
+    known = {name.casefold() for name in names}
     for path in (f for f in files if f.endswith(".py")):
         try:
-            tree = ast.parse((repo / path).read_text(encoding="utf-8-sig"))
+            tree = ast.parse((repo / path).read_text(encoding="utf-8-sig"), filename=path)
         except SyntaxError as e:
             errors.append(f"{path}:{e.lineno}: Python can't read this script: {e.msg}")
             continue
-        for line, text in script_strings(tree):
-            errors += [f"{path}:{line}: names {name}, which is not in git" for name in BLEND_RX.findall(text)
-                       if name not in known and not name.startswith(".")]
-            errors += [f"{path}:{line}: points at a folder on one PC: {match}" for match in USER_PATH_RX.findall(text)]
+        for string in script_strings(tree):
+            errors += [f"{path}:{string.line}: names {name}, which is not in git"
+                       for name in missing_blends(string, known)]
+            errors += [f"{path}:{string.line}: points at a folder on one PC: {match}"
+                       for match in USER_PATH_RX.findall(string.text)]
     return errors
 
 
@@ -170,8 +207,9 @@ def check(repo: Path) -> Report:
     files = tracked_files(repo)
     list_path = repo / LIST
     sources = parse_list(list_path.read_text(encoding="utf-8-sig") if list_path.is_file() else "")
-    errors = sources.errors + check_models(repo, files, sources) + check_scripts(repo, files, sources)
-    return Report(errors, check_changes(changed_files(repo), sources))
+    models = check_models(repo, files, sources)
+    errors = sources.errors + models.errors + check_scripts(repo, files, sources)
+    return Report(errors, models.warnings + check_changes(changed_files(repo), sources))
 
 
 def draft(repo: Path) -> list[str]:

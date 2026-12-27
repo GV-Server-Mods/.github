@@ -43,7 +43,9 @@ class AmmoCoverageTest(unittest.TestCase):
         self.write(self.derelicts / "Content/Data/StoreItems/Store.xml", store, encoding="utf-16")
         self.write(self.derelicts / "Content/Data/GVK-ContainerTypes.sbc",
                    "<Definitions>" + "".join(LOOT_ITEM.format(a) for a in looted) + "</Definitions>")
-        return check.check(self.weapons, self.derelicts)
+        report = check.check(self.weapons, self.derelicts)
+        self.warnings = report.warnings
+        return report.errors
 
     def test_current_ammo_in_stores_and_loot_passes(self):
         self.assertEqual(self.make(["Gatling", "Cannon"], ["Gatling", "Cannon"], ["Gatling", "Cannon"]), [])
@@ -67,15 +69,25 @@ class AmmoCoverageTest(unittest.TestCase):
         self.assertEqual(len(errors), 1)
         self.assertIn("NewShell is in no GVK_Derelicts loot", errors[0])
 
-    def test_stale_left_out_line_fails(self):
-        errors = self.make(["Gatling"], ["Gatling"], ["Gatling"], "Gatling = loot: none yet\n")
-        self.assertEqual(len(errors), 1)
-        self.assertIn("is in loot now", errors[0])
+    def test_stale_left_out_line_warns(self):
+        self.assertEqual(self.make(["Gatling"], ["Gatling"], ["Gatling"], "Gatling = loot: none yet\n"), [])
+        self.assertEqual(len(self.warnings), 1)
+        self.assertIn("is in loot now", self.warnings[0])
 
-    def test_left_out_line_for_unknown_ammo_fails(self):
-        errors = self.make(["Gatling"], ["Gatling"], ["Gatling"], "Gone = both: removed\n")
-        self.assertEqual(len(errors), 1)
-        self.assertIn("defines no ammo Gone", errors[0])
+    def test_left_out_line_for_unknown_ammo_warns(self):
+        self.assertEqual(self.make(["Gatling"], ["Gatling"], ["Gatling"], "Gone = both: removed\n"), [])
+        self.assertEqual(len(self.warnings), 1)
+        self.assertIn("defines no ammo Gone", self.warnings[0])
+
+    def test_loot_and_magazine_ids_written_as_attributes_count(self):
+        self.make(["Gatling"], ["Gatling", "NewShell"], ["Gatling"])
+        data = self.weapons / "Content/Data"
+        self.write(data / "AmmoMagazines_Ground.sbc", MAGAZINES.format(
+            '<AmmoMagazine><Id Type="MyObjectBuilder_AmmoMagazine" Subtype="NewShell" /></AmmoMagazine>'))
+        self.write(data / "Blueprints.sbc", BLUEPRINT.format("Gatling") + BLUEPRINT.format("NewShell"))
+        self.write(self.derelicts / "Content/Data/Extra-ContainerTypes.sbc",
+                   '<Item><Id Subtype="NewShell" Type="AmmoMagazine"/></Item>')
+        self.assertEqual(check.check(self.weapons, self.derelicts).errors, [])
 
     def test_bad_left_out_line_fails(self):
         errors = self.make(["Gatling", "NewShell"], ["Gatling"], ["Gatling"], "NewShell = both\n")
@@ -93,7 +105,7 @@ class AmmoCoverageTest(unittest.TestCase):
     def test_missing_stores_folder_fails_instead_of_passing(self):
         self.make(["Gatling"], ["Gatling"], ["Gatling"])
         (self.derelicts / "Content/Data/StoreItems/Store.xml").unlink()
-        self.assertIn("no ammo found", check.check(self.weapons, self.derelicts)[0])
+        self.assertIn("no ammo found", check.check(self.weapons, self.derelicts).errors[0])
 
 
 if __name__ == "__main__":

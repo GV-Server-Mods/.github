@@ -62,12 +62,15 @@ test('a plain range may be the auto range or the trajectory', () => {
   equal(run(mod({ Sentinel: '[1500m Range]', Avenger: '[1700m Range]' })).errors, []);
   equal(run(mod({}, 'A rifle. [800m Range]')).errors.length, 1);
 });
-test('a known mismatch passes, and fails once fixed', () => {
+test('a known mismatch passes, and only warns once fixed', () => {
   equal(run(mod({ Sentinel: '[2000m Range]' }, '', 'Sentinel: [2000m Range]  # accepted\n')).errors, []);
-  const stale = run(mod({ Sentinel: '[1500m Range]' }, '', 'Sentinel: [2000m Range]\n')).errors;
-  equal(stale.length, 1);
-  if (!/no longer disagrees/.test(stale[0])) throw new Error(stale[0]);
+  const stale = run(mod({ Sentinel: '[1500m Range]' }, '', 'Sentinel: [2000m Range]\n'));
+  equal(stale.errors, []);
+  equal(stale.warnings.length, 1);
+  if (!/no longer disagrees/.test(stale.warnings[0])) throw new Error(stale.warnings[0]);
 });
+test('a minimum range is not the weapon range', () => equal(
+  quotes('Has a minimum range of 500 m. min. range of 1.2 km. 1,500m minimum range. Minimum 500m range.'), []));
 test('a block no weapon mounts is skipped', () => equal(run(mod({ Armor: '[9999m Range]' })).errors, []));
 
 console.log(`\nweapon-descriptions: ${failed ? failed + ' failed' : 'all passed'}`);

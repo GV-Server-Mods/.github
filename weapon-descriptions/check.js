@@ -10,20 +10,22 @@
 //           "[4000m Manual Range]": MaxTrajectory
 //           "[900m Range]", "out to 3,300 m", "5km range", "range of 2 km": either of the two
 // A mismatch the owner has accepted goes in the mod's tests/description-known.txt as "<SubtypeId>: <quote>", and the
-// line fails once it no longer applies. README.md beside this file says more. Node 18+, nothing else.
+// check warns once the line no longer applies. README.md beside this file says more. Node 18+, nothing else.
 'use strict';
 const fs = require('fs');
 const path = require('path');
 
 const KNOWN = 'tests/description-known.txt';
 const NUM = '(\\d{1,3}(?:,\\d{3})+|\\d+(?:\\.\\d+)?)';
+// A minimum range is another number than the range, so it isn't a quote
+const NOT_MIN = '(?<!\\bmin(?:imum|\\.)?\\s+)';
 const PHRASES = [
   ['auto', new RegExp(`\\[\\s*${NUM}\\s*(k?m)\\s+auto\\s+range\\s*\\]`, 'gi')],
   ['auto', new RegExp(`\\btargets\\s+up\\s+to\\s+${NUM}\\s*(k?m)\\s+away\\b`, 'gi')],
   ['manual', new RegExp(`\\[\\s*${NUM}\\s*(k?m)\\s+manual\\s+range\\s*\\]`, 'gi')],
-  ['range', new RegExp(`${NUM}\\s*(k?m)\\s+range\\b`, 'gi')],
+  ['range', new RegExp(`${NOT_MIN}(?<!\\d[.,]?)${NUM}\\s*(k?m)\\s+range\\b`, 'gi')],
   ['range', new RegExp(`\\bout\\s+to\\s+${NUM}\\s*(k?m)\\b`, 'gi')],
-  ['range', new RegExp(`\\brange\\s+of\\s+${NUM}\\s*(k?m)\\b`, 'gi')],
+  ['range', new RegExp(`${NOT_MIN}\\brange\\s+of\\s+${NUM}\\s*(k?m)\\b`, 'gi')],
   ['rate', new RegExp(`${NUM}\\s+(?:rounds|shots)\\s+(?:a|per)\\s+minute`, 'gi')],
   ['rate', new RegExp(`${NUM}\\s*(?:rpm|rounds/min|shots/min)\\b`, 'gi')],
 ];
@@ -123,7 +125,7 @@ function check(modRoot, pipelineRoot) {
   const knownPath = path.join(modRoot, KNOWN);
   const { entries, errors } = parseKnown(fs.existsSync(knownPath) ? readText(knownPath) : '');
   const list = weapons(modRoot, pipelineRoot);
-  if (!list.length) return { errors: [`the Weapon Studio parser found no weapons in ${modRoot}/CoreParts`], count: 0 };
+  if (!list.length) return { errors: [`the Weapon Studio parser found no weapons in ${modRoot}/CoreParts`], warnings: [], count: 0 };
   const bySubtype = {};
   for (const w of list) (bySubtype[w.subtypeId] = bySubtype[w.subtypeId] || []).push(w);
   let count = 0;
@@ -143,8 +145,9 @@ function check(modRoot, pipelineRoot) {
       }
     }
   }
-  for (const [key, e] of entries) if (!e.used) errors.push(`${KNOWN}:${e.line}: "${key}" no longer disagrees with the definition: delete the line`);
-  return { errors, count };
+  const warnings = [...entries].filter(([, e]) => !e.used)
+    .map(([quote, e]) => `${KNOWN}:${e.line}: "${quote}" no longer disagrees with the definition: delete the line`);
+  return { errors, warnings, count };
 }
 
 function main() {
@@ -158,7 +161,8 @@ function main() {
     console.log(`No studio/source_pipeline.js in ${root}: pass --pipeline <GVK_Weapons folder>`);
     return 2;
   }
-  const { errors, count } = check(mod, root);
+  const { errors, warnings, count } = check(mod, root);
+  for (const w of warnings) console.log(process.env.GITHUB_ACTIONS ? `::warning::${w}` : `WARN  ${w}`);
   for (const e of errors) console.log(process.env.GITHUB_ACTIONS ? `::error::${e}` : `FAIL  ${e}`);
   if (!errors.length) console.log(`All ${count} quoted rates of fire and ranges match the weapon definitions.`);
   return errors.length ? 1 : 0;

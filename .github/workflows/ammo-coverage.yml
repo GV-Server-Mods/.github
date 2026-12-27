@@ -1,6 +1,7 @@
 # Checks that every ammo GVK_Weapons makes is in GVK_Derelicts' stores and loot, or on GVK_Weapons' left-out list
 # (ammo-coverage/README.md). GVK-Weapons-Pack and GVK-Derelicts call this from their .github/workflows/gvk-checks.yml;
-# the pull request's repo is checked out at the pull request, the other one at main.
+# the pull request's repo is checked out at the pull request, the other one at main with the pull request's paired
+# branch merged in (paired-branch/merge.py).
 name: Ammo in stores and loot
 
 on:
@@ -36,6 +37,7 @@ jobs:
         with:
           repository: GV-Server-Mods/GVK-Weapons-Pack
           ref: main
+          fetch-depth: 0 # paired-branch/merge.py merges the branch into main
           path: weapons
           sparse-checkout: |
             Content/Data
@@ -48,6 +50,7 @@ jobs:
         with:
           repository: GV-Server-Mods/GVK-Derelicts
           ref: main
+          fetch-depth: 0
           path: derelicts
           sparse-checkout: Content/Data
           persist-credentials: false
@@ -64,6 +67,15 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
+
+      - name: Add the paired branch
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          for folder in weapons derelicts; do
+            if [ -d "$folder" ]; then python org/paired-branch/merge.py "$folder"; fi
+          done
 
       - name: Check the ammo
         run: python org/ammo-coverage/check.py "$WEAPONS" "$DERELICTS"
