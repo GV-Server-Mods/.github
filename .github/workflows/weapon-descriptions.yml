@@ -1,0 +1,61 @@
+# Checks that the rates of fire and ranges quoted in block descriptions match the weapon definitions
+# (weapon-descriptions/README.md). GVK-Weapons-Pack and Kharak-Arsenal call this from their .github/workflows/gvk-checks.yml.
+name: Weapon descriptions
+
+on:
+  workflow_call:
+    inputs:
+      org-ref:
+        description: Branch of GV-Server-Mods/.github to take the check from
+        type: string
+        default: main
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the mod
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: mod
+          sparse-checkout: |
+            CoreParts
+            Content/Data
+            studio
+            tests
+          persist-credentials: false
+
+      # A mod without the Weapon Studio (Kharak Arsenal) is read with GVK_Weapons' parser
+      - name: Check out the Weapon Studio parser
+        if: hashFiles('mod/studio/source_pipeline.js') == ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: GV-Server-Mods/GVK-Weapons-Pack
+          ref: main
+          path: weapons
+          sparse-checkout: studio
+          persist-credentials: false
+
+      - name: Check out the check
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: GV-Server-Mods/.github
+          ref: ${{ inputs.org-ref }}
+          path: org
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Check the descriptions
+        run: |
+          if [ -f mod/studio/source_pipeline.js ]; then
+            node org/weapon-descriptions/check.js mod
+          else
+            node org/weapon-descriptions/check.js mod --pipeline weapons
+          fi

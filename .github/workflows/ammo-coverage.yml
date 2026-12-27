@@ -1,0 +1,69 @@
+# Checks that every ammo GVK_Weapons makes is in GVK_Derelicts' stores and loot, or on GVK_Weapons' left-out list
+# (ammo-coverage/README.md). GVK-Weapons-Pack and GVK-Derelicts call this from their .github/workflows/gvk-checks.yml;
+# the pull request's repo is checked out at the pull request, the other one at main.
+name: Ammo in stores and loot
+
+on:
+  workflow_call:
+    inputs:
+      org-ref:
+        description: Branch of GV-Server-Mods/.github to take the check from
+        type: string
+        default: main
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    env:
+      WEAPONS: ${{ github.repository == 'GV-Server-Mods/GVK-Weapons-Pack' && 'mod' || 'weapons' }}
+      DERELICTS: ${{ github.repository == 'GV-Server-Mods/GVK-Derelicts' && 'mod' || 'derelicts' }}
+    steps:
+      - name: Check out the pull request
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: mod
+          sparse-checkout: |
+            Content/Data
+            tests
+          persist-credentials: false
+
+      - name: Check out GVK-Weapons-Pack
+        if: github.repository != 'GV-Server-Mods/GVK-Weapons-Pack'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: GV-Server-Mods/GVK-Weapons-Pack
+          ref: main
+          path: weapons
+          sparse-checkout: |
+            Content/Data
+            tests
+          persist-credentials: false
+
+      - name: Check out GVK-Derelicts
+        if: github.repository != 'GV-Server-Mods/GVK-Derelicts'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: GV-Server-Mods/GVK-Derelicts
+          ref: main
+          path: derelicts
+          sparse-checkout: Content/Data
+          persist-credentials: false
+
+      - name: Check out the check
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: GV-Server-Mods/.github
+          ref: ${{ inputs.org-ref }}
+          path: org
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Check the ammo
+        run: python org/ammo-coverage/check.py "$WEAPONS" "$DERELICTS"

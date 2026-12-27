@@ -1,0 +1,37 @@
+# Runs GVK-Weapons-Pack's Weapon Studio test suite (tests/run_studio_tests.js) on a pull request.
+# GVK-Weapons-Pack calls this from its own .github/workflows/gvk-checks.yml; weapons-tests/README.md says what runs.
+name: Weapons tests
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the mod
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: GVK_Weapons
+          persist-credentials: false
+
+      # tools/export_shipcore_groups.js --check compares the Studio's ship core groups with this file, from the sibling folder
+      - name: Check out the Ship Core pack
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: GV-Server-Mods/GVK-ShipCoreFramework
+          ref: main
+          path: GVK_ShipCoreFramework
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Run the Weapon Studio tests
+        working-directory: GVK_Weapons
+        run: node tests/run_studio_tests.js
