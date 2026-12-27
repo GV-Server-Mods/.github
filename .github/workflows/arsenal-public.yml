@@ -1,0 +1,41 @@
+# Checks that Kharak Arsenal ships no other author's name and no Prototech part (arsenal-public/README.md).
+# Kharak-Arsenal calls this from its own .github/workflows/gvk-checks.yml.
+name: Kharak Arsenal public content
+
+on:
+  workflow_call:
+    inputs:
+      org-ref:
+        description: Branch of GV-Server-Mods/.github to take the check from
+        type: string
+        default: main
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      # The whole tree: file and folder names under Content/Models count too
+      - name: Check out the mod
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: mod
+          persist-credentials: false
+
+      - name: Check out the check
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: GV-Server-Mods/.github
+          ref: ${{ inputs.org-ref }}
+          path: org
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Check the public content
+        run: python org/arsenal-public/check.py mod
